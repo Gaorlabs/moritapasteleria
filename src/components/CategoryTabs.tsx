@@ -15,7 +15,7 @@ export const CategoryTabs: React.FC<CategoryTabsProps> = ({
   return (
     <nav
       aria-label="Categorías del menú"
-      className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur-md transition-colors duration-200"
+      className="sticky top-[calc(60px+env(safe-area-inset-top,0px))] z-20 border-b border-[var(--line)] bg-[var(--bg)]/95 backdrop-blur-md transition-colors duration-200"
     >
       <div className="mx-auto max-w-5xl px-4 sm:px-6">
         <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-2">

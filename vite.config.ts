@@ -28,10 +28,35 @@ export default defineConfig(() => {
           theme_color: '#b4532a',
           background_color: '#fbf6ef',
           display: 'standalone',
+          display_override: ['standalone', 'minimal-ui'],
           orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
           lang: 'es',
+          categories: ['food', 'shopping'],
+          shortcuts: [
+            {
+              name: 'Ver catálogo',
+              short_name: 'Menú',
+              description: 'Explora los postres y saladitos de Morita',
+              url: '/?tab=home',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Mis favoritos',
+              short_name: 'Favoritos',
+              description: 'Accede rápido a tus postres favoritos',
+              url: '/?tab=favorites',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Ver mi pedido',
+              short_name: 'Pedido',
+              description: 'Revisa y envía tu pedido por WhatsApp',
+              url: '/?open=cart',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',

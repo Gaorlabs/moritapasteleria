@@ -19,7 +19,7 @@ export const CartBar: React.FC<CartBarProps> = ({ count, total, onOpen }) => {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 100, opacity: 0 }}
           transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-          className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pt-2 pb-[calc(12px+env(safe-area-inset-bottom,0px))]"
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(70px+env(safe-area-inset-bottom,0px))] md:bottom-5 z-30 px-4"
         >
           <motion.button
             key={count}

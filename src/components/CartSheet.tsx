@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react';
 import { Check, Copy, Minus, Plus, Send, X } from 'lucide-react';
 import {
   buildWhatsAppOrderUrl,
@@ -15,9 +15,12 @@ interface CartSheetProps {
   total: number;
   count: number;
   initialName?: string;
+  initialPhone?: string;
+  initialAddress?: string;
   onClose: () => void;
   onChangeQuantity: (id: number, delta: number) => void;
   onSaveCustomerName?: (name: string) => void;
+  onOrderSubmitted?: (details: { name: string; phone: string; address: string }) => void;
 }
 
 export const CartSheet: React.FC<CartSheetProps> = ({
@@ -26,21 +29,33 @@ export const CartSheet: React.FC<CartSheetProps> = ({
   total,
   count,
   initialName = '',
+  initialPhone = '',
+  initialAddress = '',
   onClose,
   onChangeQuantity,
   onSaveCustomerName,
+  onOrderSubmitted,
 }) => {
   const [name, setName] = useState(initialName);
-  const [phone, setPhone] = useState('');
-  const [address, setAddress] = useState('');
+  const [phone, setPhone] = useState(initialPhone);
+  const [address, setAddress] = useState(initialAddress);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const dragControls = useDragControls();
 
-  // Sync saved customer name into checkout form
+  // Sync saved customer profile into checkout form
   useEffect(() => {
     setName(initialName);
   }, [initialName]);
+
+  useEffect(() => {
+    if (initialPhone) setPhone(initialPhone);
+  }, [initialPhone]);
+
+  useEffect(() => {
+    if (initialAddress) setAddress(initialAddress);
+  }, [initialAddress]);
 
   // Close sheet automatically if cart becomes empty while open
   useEffect(() => {
@@ -105,6 +120,7 @@ export const CartSheet: React.FC<CartSheetProps> = ({
     setError('');
     triggerHaptic(20);
     onSaveCustomerName?.(n);
+    onOrderSubmitted?.({ name: n, phone: t, address: a });
     const url = buildWhatsAppOrderUrl({
       cart,
       name: n,
@@ -147,31 +163,47 @@ export const CartSheet: React.FC<CartSheetProps> = ({
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+            drag="y"
+            dragControls={dragControls}
+            dragListener={false}
+            dragConstraints={{ top: 0, bottom: 0 }}
+            dragElastic={{ top: 0, bottom: 0.45 }}
+            onDragEnd={(_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+              if (info.offset.y > 100 || info.velocity.y > 500) {
+                triggerHaptic(8);
+                onClose();
+              }
+            }}
             className="flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[26px] bg-[var(--bg)] shadow-2xl"
           >
-            {/* Drag handle */}
-            <div className="flex justify-center pt-3 pb-1 shrink-0">
-              <div className="h-1.5 w-10 rounded-full bg-[var(--line)]" />
-            </div>
+            {/* Swipe-down Handle + Header */}
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="touch-none shrink-0 cursor-grab active:cursor-grabbing"
+            >
+              <div className="flex justify-center pt-3 pb-1">
+                <div className="h-1.5 w-10 rounded-full bg-[var(--line)]" />
+              </div>
 
-            {/* Sheet Header */}
-            <div className="flex items-center justify-between border-b border-[var(--line)] px-5 pt-1 pb-3 shrink-0">
-              <h3
-                id="cart-sheet-title"
-                className="font-display text-[22px] font-extrabold text-[var(--ink)] truncate pr-2"
-              >
-                {initialName.trim()
-                  ? `Tu pedido, ${initialName.trim().split(/\s+/)[0]}`
-                  : 'Tu pedido'}
-              </h3>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Cerrar"
-                className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--chip)] text-[var(--ink)] transition hover:opacity-85 active:scale-95 cursor-pointer"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
+              <div className="flex items-center justify-between border-b border-[var(--line)] px-5 pt-1 pb-3">
+                <h3
+                  id="cart-sheet-title"
+                  className="font-display text-[22px] font-extrabold text-[var(--ink)] truncate pr-2"
+                >
+                  {initialName.trim()
+                    ? `Tu pedido, ${initialName.trim().split(/\s+/)[0]}`
+                    : 'Tu pedido'}
+                </h3>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={onClose}
+                  aria-label="Cerrar"
+                  className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--chip)] text-[var(--ink)] transition hover:opacity-85 active:scale-95 cursor-pointer"
+                >
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             {/* Scrollable Body */}

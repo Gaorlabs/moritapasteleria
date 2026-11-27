@@ -1,19 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Minus, Plus } from 'lucide-react';
+import { Heart, Minus, Plus } from 'lucide-react';
 import { formatMoney, type Product } from '../data/menu';
 import { triggerHaptic } from '../utils/haptics';
 
 interface ProductCardProps {
   product: Product;
   quantity: number;
+  isFavorite?: boolean;
   onChangeQuantity: (id: number, delta: number) => void;
+  onToggleFavorite?: (id: number) => void;
+  onSelectProduct?: (product: Product) => void;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   quantity,
+  isFavorite = false,
   onChangeQuantity,
+  onToggleFavorite,
+  onSelectProduct,
 }) => {
   const [imageFailed, setImageFailed] = useState(false);
   const [popId, setPopId] = useState(0);
@@ -31,15 +37,29 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     prevQuantityRef.current = quantity;
   }, [quantity]);
 
-  const handleAdd = () => {
+  const handleAdd = (e: React.MouseEvent) => {
+    e.stopPropagation();
     triggerHaptic(15);
     setPopId((n) => n + 1);
     onChangeQuantity(product.id, 1);
   };
 
-  const handleRemove = () => {
+  const handleRemove = (e: React.MouseEvent) => {
+    e.stopPropagation();
     triggerHaptic(8);
     onChangeQuantity(product.id, -1);
+  };
+
+  const handleFavorite = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    triggerHaptic(12);
+    onToggleFavorite?.(product.id);
+  };
+
+  const handleCardOpen = () => {
+    if (!onSelectProduct) return;
+    triggerHaptic(8);
+    onSelectProduct(product);
   };
 
   return (
@@ -54,7 +74,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         layout: { duration: 0.2, ease: [0.16, 1, 0.3, 1] },
         scale: { duration: 0.36, times: [0, 0.38, 0.72, 1], ease: [0.16, 1, 0.3, 1] },
       }}
+      onClick={handleCardOpen}
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && onSelectProduct) {
+          e.preventDefault();
+          handleCardOpen();
+        }
+      }}
+      tabIndex={onSelectProduct ? 0 : undefined}
+      role={onSelectProduct ? 'button' : undefined}
+      aria-label={onSelectProduct ? `Ver detalle de ${product.n}` : undefined}
       className={`group relative flex gap-3.5 rounded-2xl border bg-[var(--card)] p-3.5 sm:p-4 transition-colors duration-200 will-change-transform ${
+        onSelectProduct ? 'cursor-pointer active:scale-[0.99]' : ''
+      } ${
         quantity > 0
           ? 'border-[var(--brand)]/55 shadow-[0_2px_12px_rgba(180,83,42,0.08)]'
           : 'border-[var(--line)] hover:border-[var(--brand)]/30'
@@ -83,9 +115,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </div>
       </div>
 
-      {/* Right column: Square food photo + floating Rappi/PedidosYa quick-add control */}
+      {/* Right column: Square food photo + Favorite toggle + floating quick-add control */}
       <div className="relative shrink-0 self-center">
-        <div className="h-[104px] w-[104px] sm:h-[112px] sm:w-[112px] overflow-hidden rounded-xl bg-gradient-to-br from-[#6b3a22] to-[#3b2418]">
+        <div className="relative h-[104px] w-[104px] sm:h-[112px] sm:w-[112px] overflow-hidden rounded-xl bg-gradient-to-br from-[#6b3a22] to-[#3b2418]">
           {!imageFailed ? (
             <img
               src={product.image}
@@ -103,6 +135,29 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             >
               {product.fallbackEmoji}
             </div>
+          )}
+
+          {onToggleFavorite && (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.82 }}
+              onClick={handleFavorite}
+              aria-label={
+                isFavorite
+                  ? `Quitar ${product.n} de favoritos`
+                  : `Agregar ${product.n} a favoritos`
+              }
+              className="absolute right-1.5 top-1.5 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-sm transition hover:bg-black/60 cursor-pointer"
+            >
+              <Heart
+                className={`h-4 w-4 transition-colors ${
+                  isFavorite
+                    ? 'fill-[#ff5a5f] stroke-[#ff5a5f]'
+                    : 'stroke-white'
+                }`}
+                aria-hidden="true"
+              />
+            </motion.button>
           )}
         </div>
 
@@ -124,7 +179,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </AnimatePresence>
 
         {/* Quick-add button or Quantity stepper anchored to bottom-right of thumbnail */}
-        <div className="absolute -bottom-2 -right-2 z-10">
+        <div
+          className="absolute -bottom-2 -right-2 z-10"
+          onClick={(e) => e.stopPropagation()}
+        >
           <AnimatePresence mode="wait" initial={false}>
             {quantity === 0 ? (
               <motion.button
@@ -187,3 +245,4 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     </motion.article>
   );
 };
+

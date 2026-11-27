@@ -1,16 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDownRight, ChevronLeft, ChevronRight, Download, Moon, Pencil, Sun } from 'lucide-react';
-import { BRAND_LOGO_IMAGE, formatMoney, PRODUCTS } from '../data/menu';
-import type { Theme } from '../hooks/useTheme';
+import { ArrowDownRight, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
+import { formatMoney, PRODUCTS, type Product } from '../data/menu';
 import { triggerHaptic } from '../utils/haptics';
 
 interface HeroCoverProps {
-  theme: Theme;
-  onToggleTheme: () => void;
-  showInstallButton: boolean;
-  onInstallClick: () => void;
   onJumpToCategory: (category: string) => void;
+  onSelectProduct?: (product: Product) => void;
   isReady?: boolean;
   customerName?: string;
   isReturningCustomer?: boolean;
@@ -30,18 +26,14 @@ const MARQUEE_ITEMS = [
 ];
 
 export const HeroCover: React.FC<HeroCoverProps> = ({
-  theme,
-  onToggleTheme,
-  showInstallButton,
-  onInstallClick,
   onJumpToCategory,
+  onSelectProduct,
   isReady = true,
   customerName = '',
   isReturningCustomer = false,
   onEditName,
 }) => {
   const [activeSlide, setActiveSlide] = useState(0);
-  const [logoFailed, setLogoFailed] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
 
   // Auto-advance the appetizing dessert showcase once LoadingScreen clears
@@ -82,61 +74,8 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
         className="pointer-events-none absolute -top-24 right-[-10%] h-[320px] w-[320px] rounded-full bg-[radial-gradient(circle,rgba(180,83,42,0.13)_0%,transparent_70%)] blur-2xl dark:bg-[radial-gradient(circle,rgba(224,121,74,0.16)_0%,transparent_70%)] sm:h-[440px] sm:w-[440px]"
       />
 
-      {/* Top Storefront Bar */}
-      <div className="relative z-10 w-full pt-safe">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6 sm:py-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="h-10 w-10 sm:h-11 sm:w-11 shrink-0 overflow-hidden rounded-full border-2 border-[var(--brand)] bg-[#b4532a] shadow-sm">
-              {!logoFailed ? (
-                <img
-                  src={BRAND_LOGO_IMAGE}
-                  alt="Logo de Morita Pastelería"
-                  referrerPolicy="no-referrer"
-                  onError={() => setLogoFailed(true)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center font-display text-lg font-extrabold text-[#fbf6ef]">
-                  M
-                </div>
-              )}
-            </div>
-            <span className="font-display text-[18px] sm:text-[20px] font-extrabold tracking-tight text-[var(--ink)] whitespace-nowrap truncate">
-              Morita Pastelería
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {showInstallButton && (
-              <button
-                type="button"
-                onClick={onInstallClick}
-                className="flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--card)] px-4 py-2 text-sm font-semibold text-[var(--ink)] shadow-xs transition hover:border-[var(--brand)] active:scale-95 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Download className="h-4 w-4 shrink-0 text-[var(--brand)]" aria-hidden="true" />
-                <span>Instalar app</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              title={theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}
-              className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--card)] text-[var(--ink)] shadow-xs transition hover:border-[var(--brand)] active:scale-95 shrink-0 cursor-pointer"
-            >
-              {theme === 'dark' ? (
-                <Sun className="h-5 w-5 text-[var(--brand2)]" aria-hidden="true" />
-              ) : (
-                <Moon className="h-5 w-5 text-[var(--brand)]" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-        </div>
-      </div>
-
       {/* Integrated Storefront Hero Stage right above the catalog */}
-      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 pb-4 pt-1 sm:px-6 lg:pb-6 lg:pt-2">
+      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 pb-4 pt-3.5 sm:px-6 lg:pb-6 lg:pt-5">
         <div className="grid w-full grid-cols-1 items-center gap-5 lg:grid-cols-12 lg:gap-10">
           {/* LIVE APPETIZING DISH SHOWCASE (Top on mobile, Right on desktop) */}
           <div className="order-1 lg:order-2 lg:col-span-6">
@@ -262,7 +201,14 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => handleJump(currentProduct.c)}
+                        onClick={() => {
+                          if (onSelectProduct) {
+                            triggerHaptic(12);
+                            onSelectProduct(currentProduct);
+                          } else {
+                            handleJump(currentProduct.c);
+                          }
+                        }}
                         className="flex min-h-[42px] shrink-0 items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-sm font-bold text-white backdrop-blur-md transition hover:bg-white/25 active:scale-95 whitespace-nowrap cursor-pointer"
                       >
                         <span className="tabular-nums">{formatMoney(currentProduct.p)}</span>
