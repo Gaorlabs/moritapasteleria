@@ -1,0 +1,100 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+  --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --bg: #fbf6ef;
+  --card: #ffffff;
+  --ink: #3b2418;
+  --mute: #7a6558;
+  --brand: #b4532a;
+  --brand-hover: #9a4421;
+  --brand2: #f2a93b;
+  --line: #eadfd2;
+  --chip: #f3e8da;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #1d1410;
+  --card: #2a1d17;
+  --ink: #f6ebdf;
+  --mute: #b8a596;
+  --brand: #e0794a;
+  --brand-hover: #ea8c61;
+  --brand2: #f2a93b;
+  --line: #43322a;
+  --chip: #3a2a22;
+  color-scheme: dark;
+}
+
+html {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  min-height: 100dvh;
+  transition: background-color 200ms cubic-bezier(0.16, 1, 0.3, 1), color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark body {
+  letter-spacing: 0.01em;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 3px solid var(--brand2);
+  outline-offset: 2px;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes morita-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-morita-marquee {
+  animation: morita-marquee 26s linear infinite;
+}
+
+.animate-morita-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-morita-marquee {
+    animation: none;
+  }
+}

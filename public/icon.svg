@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#b4532a"/>
+  <g fill="#fbf6ef" transform="translate(256 256)">
+    <!-- Stylized blackberry + swirl emblem -->
+    <circle cx="-54" cy="-36" r="24"/>
+    <circle cx="-16" cy="-50" r="24"/>
+    <circle cx="-78" cy="2" r="24"/>
+    <circle cx="-38" cy="-4" r="26"/>
+    <circle cx="-56" cy="40" r="22"/>
+    <circle cx="-18" cy="36" r="22"/>
+    <path d="M-54 -84 C-44 -102 -20 -106 -6 -92 C-16 -82 -26 -76 -36 -74 C-22 -74 -4 -78 10 -66 C-12 -58 -36 -60 -54 -84 Z"/>
+    <!-- Pastry swirl -->
+    <path d="M26 78 C-14 78 -40 50 -36 12 C-32 -22 -2 -44 34 -42 C68 -40 94 -12 92 24 C90 60 60 84 26 78 Z M30 50 C48 52 64 38 64 20 C64 2 50 -14 32 -14 C14 -14 -4 -2 -6 16 C-8 36 10 48 30 50 Z" fill-rule="evenodd"/>
+    <circle cx="30" cy="18" r="14"/>
+  </g>
+</svg>

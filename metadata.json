@@ -1,0 +1,8 @@
+{
+  "name": "Morita Pastelería",
+  "description": "Hecho en casa, a pedido. Elige, arma tu pedido y lo enviamos por WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
