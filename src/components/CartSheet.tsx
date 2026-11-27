@@ -64,18 +64,14 @@ export const CartSheet: React.FC<CartSheetProps> = ({
     }
   }, [isOpen, count, onClose]);
 
-  // Close on Escape & lock background scroll while open
+  // Close on Escape while open
   useEffect(() => {
     if (!isOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose]);
@@ -209,7 +205,7 @@ export const CartSheet: React.FC<CartSheetProps> = ({
             {/* Scrollable Body */}
             <form
               onSubmit={handleSendOrder}
-              className="flex-1 overflow-y-auto px-5 pt-3 pb-[calc(24px+env(safe-area-inset-bottom,0px))]"
+              className="flex-1 overflow-y-auto overscroll-contain px-5 pt-3 pb-[calc(24px+env(safe-area-inset-bottom,0px))]"
             >
               {/* Cart lines */}
               <div>

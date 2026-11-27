@@ -26,16 +26,6 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
     return () => window.clearTimeout(timer);
   }, [isVisible, durationMs, onComplete]);
 
-  // Prevent background scroll while launch screen covers the viewport
-  useEffect(() => {
-    if (!isVisible) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [isVisible]);
-
   return (
     <AnimatePresence>
       {isVisible && (

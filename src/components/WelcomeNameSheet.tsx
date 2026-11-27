@@ -31,12 +31,9 @@ export const WelcomeNameSheet: React.FC<WelcomeNameSheetProps> = ({
     }
   }, [isOpen, currentName]);
 
-  // Lock background scroll & handle Escape while open
+  // Close on Escape while open
   useEffect(() => {
     if (!isOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onDismiss();
@@ -44,7 +41,6 @@ export const WelcomeNameSheet: React.FC<WelcomeNameSheetProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onDismiss]);

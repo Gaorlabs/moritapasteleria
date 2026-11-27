@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion, type PanInfo } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react';
 import { Heart, Minus, Plus, Share2, ShoppingBag, X } from 'lucide-react';
 import { formatMoney, type Product } from '../data/menu';
 import { triggerHaptic } from '../utils/haptics';
@@ -25,6 +25,7 @@ export const ProductDetailSheet: React.FC<ProductDetailSheetProps> = ({
 }) => {
   const [draftQty, setDraftQty] = useState(1);
   const [imgFailed, setImgFailed] = useState(false);
+  const dragControls = useDragControls();
 
   useEffect(() => {
     if (!product) return;
@@ -32,18 +33,14 @@ export const ProductDetailSheet: React.FC<ProductDetailSheetProps> = ({
     setImgFailed(false);
   }, [product, cartQuantity]);
 
-  // Lock body scroll & close on Escape
+  // Close on Escape
   useEffect(() => {
     if (!product) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [product, onClose]);
@@ -84,13 +81,18 @@ export const ProductDetailSheet: React.FC<ProductDetailSheetProps> = ({
             exit={{ y: '100%' }}
             transition={{ type: 'spring', stiffness: 360, damping: 34 }}
             drag="y"
+            dragControls={dragControls}
+            dragListener={false}
             dragConstraints={{ top: 0, bottom: 0 }}
             dragElastic={{ top: 0, bottom: 0.45 }}
             onDragEnd={handleDragEnd}
             className="relative flex max-h-[90dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-t-[28px] sm:rounded-[28px] bg-[var(--bg)] shadow-2xl border border-[var(--line)]"
           >
-            {/* Full-bleed Photo Hero */}
-            <div className="relative aspect-[16/11] w-full shrink-0 overflow-hidden bg-[#2b140c]">
+            {/* Full-bleed Photo Hero (swipe-down handle area) */}
+            <div
+              onPointerDown={(e) => dragControls.start(e)}
+              className="relative aspect-[16/11] w-full shrink-0 overflow-hidden bg-[#2b140c] touch-none cursor-grab active:cursor-grabbing"
+            >
               {!imgFailed ? (
                 <img
                   src={product.image}
@@ -115,7 +117,10 @@ export const ProductDetailSheet: React.FC<ProductDetailSheetProps> = ({
               </div>
 
               {/* Floating Top Actions */}
-              <div className="absolute inset-x-3 top-3 flex items-center justify-between">
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                className="absolute inset-x-3 top-3 flex items-center justify-between"
+              >
                 <button
                   type="button"
                   onClick={() => {
@@ -169,7 +174,7 @@ export const ProductDetailSheet: React.FC<ProductDetailSheetProps> = ({
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto px-5 pt-4 pb-3">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 pt-4 pb-3">
               <p className="text-[12px] font-bold uppercase tracking-wider text-[var(--brand)]">
                 {product.c}
               </p>

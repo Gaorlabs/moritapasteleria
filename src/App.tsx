@@ -212,6 +212,21 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [isLoading, customerName]);
 
+  // Single centralized scroll lock across all overlays to guarantee mobile scroll never freezes
+  const hasBlockingOverlay =
+    isLoading ||
+    isCartOpen ||
+    isWelcomeNameOpen ||
+    isInstallSheetOpen ||
+    Boolean(selectedProduct);
+
+  useEffect(() => {
+    document.body.style.overflow = hasBlockingOverlay ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [hasBlockingOverlay]);
+
   // Persist cart
   useEffect(() => {
     try {
