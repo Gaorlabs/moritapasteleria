@@ -1,10 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDownRight, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
-import { formatMoney, PRODUCTS, type Product } from '../data/menu';
+import {
+  DEFAULT_STORE_SETTINGS,
+  formatMoney,
+  PRODUCTS,
+  type Product,
+  type StoreSettings,
+} from '../data/menu';
 import { triggerHaptic } from '../utils/haptics';
 
 interface HeroCoverProps {
+  products?: Product[];
+  settings?: StoreSettings;
   onJumpToCategory: (category: string) => void;
   onSelectProduct?: (product: Product) => void;
   isReady?: boolean;
@@ -15,17 +23,9 @@ interface HeroCoverProps {
 
 const SLIDE_DURATION_MS = 5200;
 
-const MARQUEE_ITEMS = [
-  'Cheesecake saludable',
-  'Cuchareable de chocoalmendra',
-  'Torta de chocolate',
-  'Queque artesanal de plátano',
-  '6 mini rolls de canela',
-  '5 empanadas caseras',
-  'Hecho en casa, a pedido',
-];
-
 export const HeroCover: React.FC<HeroCoverProps> = ({
+  products = PRODUCTS,
+  settings = DEFAULT_STORE_SETTINGS,
   onJumpToCategory,
   onSelectProduct,
   isReady = true,
@@ -33,34 +33,50 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
   isReturningCustomer = false,
   onEditName,
 }) => {
+  const showcaseProducts = products.length > 0 ? products : PRODUCTS;
   const [activeSlide, setActiveSlide] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
 
+  // Keep slide index valid if products are added/deleted in real time
+  useEffect(() => {
+    setActiveSlide((prev) => (prev >= showcaseProducts.length ? 0 : prev));
+  }, [showcaseProducts.length]);
+
   // Auto-advance the appetizing dessert showcase once LoadingScreen clears
   useEffect(() => {
-    if (!isReady) return;
+    if (!isReady || showcaseProducts.length <= 1) return;
     const interval = window.setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % PRODUCTS.length);
+      setActiveSlide((prev) => (prev + 1) % showcaseProducts.length);
     }, SLIDE_DURATION_MS);
     return () => window.clearInterval(interval);
-  }, [isReady]);
+  }, [isReady, showcaseProducts.length]);
 
-  const currentProduct = PRODUCTS[activeSlide];
+  const safeIndex = activeSlide < showcaseProducts.length ? activeSlide : 0;
+  const currentProduct = showcaseProducts[safeIndex];
+
+  const marqueeItems = useMemo(
+    () => [...showcaseProducts.map((item) => item.n), 'Hecho en casa, a pedido'],
+    [showcaseProducts]
+  );
 
   const handleNextSlide = () => {
     triggerHaptic(8);
-    setActiveSlide((prev) => (prev + 1) % PRODUCTS.length);
+    setActiveSlide((prev) => (prev + 1) % showcaseProducts.length);
   };
 
   const handlePrevSlide = () => {
     triggerHaptic(8);
-    setActiveSlide((prev) => (prev - 1 + PRODUCTS.length) % PRODUCTS.length);
+    setActiveSlide((prev) => (prev - 1 + showcaseProducts.length) % showcaseProducts.length);
   };
 
   const handleJump = (category: string) => {
     triggerHaptic(14);
     onJumpToCategory(category);
   };
+
+  // Highlight the second clause of tagline in brand terracotta if comma-separated
+  const taglineParts = settings.tagline.split(',');
+  const hasCommaSplit = taglineParts.length > 1;
 
   return (
     <header
@@ -82,9 +98,9 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
             <div className="relative overflow-hidden rounded-[24px] border border-[var(--line)] bg-[#2b140c] shadow-[0_14px_38px_rgba(59,36,24,0.14)] dark:shadow-[0_18px_44px_rgba(0,0,0,0.45)]">
               {/* Story-style animated progress indicators */}
               <div className="absolute inset-x-0 top-0 z-20 flex gap-1.5 p-3">
-                {PRODUCTS.map((item, idx) => {
-                  const isCompleted = idx < activeSlide;
-                  const isActive = idx === activeSlide;
+                {showcaseProducts.map((item, idx) => {
+                  const isCompleted = idx < safeIndex;
+                  const isActive = idx === safeIndex;
                   return (
                     <button
                       key={item.id}
@@ -246,19 +262,25 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
               </div>
             ) : (
               <p className="mb-1.5 text-[13px] font-semibold text-[var(--brand)]">
-                Morita Pastelería Casera
+                {settings.businessName}
               </p>
             )}
 
             <h1 className="font-display text-[34px] sm:text-[44px] lg:text-[48px] font-extrabold leading-[1.03] tracking-[-0.03em] text-[var(--ink)] text-balance">
-              Tu antojo casero,{' '}
-              <span className="text-[var(--brand)]">recién horneado.</span>
+              {hasCommaSplit ? (
+                <>
+                  {taglineParts[0]},{' '}
+                  <span className="text-[var(--brand)]">
+                    {taglineParts.slice(1).join(',').trim()}
+                  </span>
+                </>
+              ) : (
+                settings.tagline
+              )}
             </h1>
 
             <p className="mt-3 text-[13.5px] sm:text-[14.5px] font-medium text-[var(--mute)]">
-              <span className="text-[var(--ink)]">
-                🧁 Horneado a pedido · coordinamos tu entrega por WhatsApp
-              </span>
+              <span className="text-[var(--ink)]">{settings.deliveryNote}</span>
             </p>
           </div>
         </div>
@@ -270,7 +292,7 @@ export const HeroCover: React.FC<HeroCoverProps> = ({
         className="relative z-10 w-full overflow-hidden border-t border-[var(--line)] bg-[var(--chip)]/65 py-2"
       >
         <div className="animate-morita-marquee flex w-max items-center gap-6 whitespace-nowrap text-[12.5px] font-semibold text-[var(--mute)]">
-          {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((label, i) => (
+          {[...marqueeItems, ...marqueeItems].map((label, i) => (
             <span key={`${label}-${i}`} className="flex items-center gap-6">
               <span>{label}</span>
               <span className="text-[var(--brand)]">·</span>

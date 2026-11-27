@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import { CATEGORIES, formatMoney, PRODUCTS, YAPE_NUMBER, type Product } from './data/menu';
+import { formatMoney, type Product } from './data/menu';
 import { useAppBadge } from './hooks/useAppBadge';
+import { useLiveStore } from './hooks/useLiveStore';
 import { usePWAInstall } from './hooks/usePWAInstall';
 import { useTheme } from './hooks/useTheme';
+import { AdminPanel } from './components/AdminPanel';
 import { AppTopBar } from './components/AppTopBar';
 import { BottomNav, type AppTab } from './components/BottomNav';
 import { HeroCover } from './components/HeroCover';
@@ -14,7 +16,7 @@ import { ProductDetailSheet } from './components/ProductDetailSheet';
 import { FavoritesView } from './components/FavoritesView';
 import { ProfileView, type SavedOrder } from './components/ProfileView';
 import { CartBar } from './components/CartBar';
-import { CartSheet } from './components/CartSheet';
+import { CartSheet, type CompletedOrderSummary } from './components/CartSheet';
 import { InstallSheet } from './components/InstallSheet';
 import { OfflineBanner } from './components/OfflineBanner';
 import { WelcomeNameSheet } from './components/WelcomeNameSheet';
@@ -27,6 +29,8 @@ const CUSTOMER_ADDRESS_STORAGE_KEY = 'morita-customer-address-v1';
 const NAME_DISMISSED_STORAGE_KEY = 'morita-name-dismissed-v1';
 const FAVORITES_STORAGE_KEY = 'morita-favorites-v1';
 const ORDERS_STORAGE_KEY = 'morita-orders-v1';
+const COMPLETED_ORDER_SESSION_KEY = 'morita-completed-order-v1';
+const COMPLETED_ORDER_TTL_MS = 30 * 60 * 1000;
 
 function loadSavedString(key: string): string {
   try {
@@ -49,12 +53,11 @@ function loadSavedCart(): Record<number, number> {
     const raw = localStorage.getItem(CART_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const validIds = new Set(PRODUCTS.map((p) => p.id));
     const cleaned: Record<number, number> = {};
     for (const [key, val] of Object.entries(parsed)) {
       const id = Number(key);
       const qty = typeof val === 'number' ? Math.floor(val) : 0;
-      if (validIds.has(id) && qty > 0) {
+      if (Number.isFinite(id) && id > 0 && qty > 0) {
         cleaned[id] = qty;
       }
     }
@@ -69,9 +72,8 @@ function loadSavedFavorites(): number[] {
     const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown[];
-    const validIds = new Set(PRODUCTS.map((p) => p.id));
     return Array.isArray(parsed)
-      ? parsed.map(Number).filter((id) => validIds.has(id))
+      ? parsed.map(Number).filter((id) => Number.isFinite(id) && id > 0)
       : [];
   } catch {
     return [];
@@ -100,11 +102,42 @@ function getInitialTabFromUrl(): AppTab {
   return 'home';
 }
 
+function loadCompletedOrder(): CompletedOrderSummary | null {
+  try {
+    const raw = sessionStorage.getItem(COMPLETED_ORDER_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CompletedOrderSummary>;
+    if (
+      typeof parsed?.createdAt !== 'number' ||
+      Date.now() - parsed.createdAt > COMPLETED_ORDER_TTL_MS ||
+      !Array.isArray(parsed.items) ||
+      typeof parsed.total !== 'number'
+    ) {
+      sessionStorage.removeItem(COMPLETED_ORDER_SESSION_KEY);
+      return null;
+    }
+    return {
+      customerName: typeof parsed.customerName === 'string' ? parsed.customerName : '',
+      items: parsed.items,
+      total: parsed.total,
+      whatsappUrl: typeof parsed.whatsappUrl === 'string' ? parsed.whatsappUrl : '',
+      createdAt: parsed.createdAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const { theme, toggleTheme } = useTheme();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const liveStore = useLiveStore();
+  const { settings, categories: rawCategories, products: allProducts } = liveStore;
 
-  const [isLoading, setIsLoading] = useState(true);
+  const [completedOrder, setCompletedOrder] = useState<CompletedOrderSummary | null>(
+    loadCompletedOrder
+  );
+  const [isLoading, setIsLoading] = useState(() => !loadCompletedOrder());
   const [activeTab, setActiveTab] = useState<AppTab>(getInitialTabFromUrl);
   const [activeCategory, setActiveCategory] = useState<string>('Todo');
   const [cart, setCart] = useState<Record<number, number>>(loadSavedCart);
@@ -112,8 +145,9 @@ export default function App() {
   const [recentOrders, setRecentOrders] = useState<SavedOrder[]>(loadSavedOrders);
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isCartOpen, setIsCartOpen] = useState(() => Boolean(loadCompletedOrder()));
   const [isInstallSheetOpen, setIsInstallSheetOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
 
   const [customerName, setCustomerName] = useState<string>(() =>
     loadSavedString(CUSTOMER_NAME_STORAGE_KEY)
@@ -135,8 +169,53 @@ export default function App() {
   const toastTimerRef = useRef<number | null>(null);
   const catalogAnchorRef = useRef<HTMLDivElement>(null);
 
+  // Only show available products to customers in the storefront
+  const availableProducts = useMemo(
+    () => allProducts.filter((p) => p.isAvailable !== false),
+    [allProducts]
+  );
+
+  // Dynamic category tab list derived from active categories + available products
+  const categoryTabNames = useMemo(() => {
+    const orderedActiveNames = rawCategories
+      .filter((c) => c.isActive)
+      .map((c) => c.name);
+    const productCategorySet = new Set(availableProducts.map((p) => p.c));
+    const visibleOrdered = orderedActiveNames.filter((name) =>
+      productCategorySet.has(name)
+    );
+    // Include any product category not yet in orderedActiveNames
+    for (const p of availableProducts) {
+      if (!visibleOrdered.includes(p.c)) {
+        visibleOrdered.push(p.c);
+      }
+    }
+    return ['Todo', ...visibleOrdered];
+  }, [rawCategories, availableProducts]);
+
+  // Reset activeCategory if an admin deleted or renamed the selected category in real time
+  useEffect(() => {
+    if (!categoryTabNames.includes(activeCategory)) {
+      setActiveCategory('Todo');
+    }
+  }, [categoryTabNames, activeCategory]);
+
+  // Sync selectedProduct details live if admin edits it while modal is open
+  useEffect(() => {
+    if (!selectedProduct) return;
+    const fresh = availableProducts.find((p) => p.id === selectedProduct.id);
+    if (!fresh) {
+      setSelectedProduct(null);
+    } else if (fresh !== selectedProduct) {
+      setSelectedProduct(fresh);
+    }
+  }, [availableProducts, selectedProduct]);
+
   const showToast = useCallback(
-    (text: string, options?: { actionLabel?: string; onAction?: () => void; durationMs?: number }) => {
+    (
+      text: string,
+      options?: { actionLabel?: string; onAction?: () => void; durationMs?: number }
+    ) => {
       if (toastTimerRef.current) {
         window.clearTimeout(toastTimerRef.current);
       }
@@ -158,11 +237,16 @@ export default function App() {
     setIsLoading(false);
   }, []);
 
-  // Handle PWA shortcut ?open=cart once LoadingScreen clears
+  // Handle PWA shortcut ?open=cart or ?admin=1 once LoadingScreen clears
   useEffect(() => {
     if (isLoading) return;
     try {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('admin') === '1') {
+        setIsAdminOpen(true);
+        window.history.replaceState({}, '', window.location.pathname);
+        return;
+      }
       if (params.get('open') === 'cart') {
         const hasItems = Object.values(cart).some((q) => q > 0);
         if (hasItems) {
@@ -201,7 +285,7 @@ export default function App() {
 
   // Show warm, non-blocking welcome name sheet once right after LoadingScreen clears
   useEffect(() => {
-    if (isLoading || hasPromptedNameRef.current) return;
+    if (isLoading || isAdminOpen || hasPromptedNameRef.current) return;
     if (customerName || loadNameDismissed()) return;
 
     const timer = window.setTimeout(() => {
@@ -210,7 +294,7 @@ export default function App() {
       setIsWelcomeNameOpen(true);
     }, 260);
     return () => window.clearTimeout(timer);
-  }, [isLoading, customerName]);
+  }, [isLoading, isAdminOpen, customerName]);
 
   // Single centralized scroll lock across all overlays to guarantee mobile scroll never freezes
   const hasBlockingOverlay =
@@ -218,6 +302,7 @@ export default function App() {
     isCartOpen ||
     isWelcomeNameOpen ||
     isInstallSheetOpen ||
+    isAdminOpen ||
     Boolean(selectedProduct);
 
   useEffect(() => {
@@ -246,21 +331,32 @@ export default function App() {
   }, [favoriteIds]);
 
   const total = useMemo(
-    () => PRODUCTS.reduce((sum, item) => sum + (cart[item.id] || 0) * item.p, 0),
-    [cart]
+    () =>
+      availableProducts.reduce(
+        (sum, item) => sum + (cart[item.id] || 0) * item.p,
+        0
+      ),
+    [availableProducts, cart]
   );
 
   const count = useMemo(
-    () => Object.values(cart).reduce((sum, qty) => sum + qty, 0),
-    [cart]
+    () =>
+      availableProducts.reduce((sum, item) => sum + (cart[item.id] || 0), 0),
+    [availableProducts, cart]
+  );
+
+  const validFavoriteCount = useMemo(
+    () => availableProducts.filter((p) => favoriteIds.includes(p.id)).length,
+    [availableProducts, favoriteIds]
   );
 
   // Sync OS native app icon badge with active cart count
   useAppBadge(count);
 
   const visibleCategories = useMemo(
-    () => (activeCategory === 'Todo' ? CATEGORIES.slice(1) : [activeCategory]),
-    [activeCategory]
+    () =>
+      activeCategory === 'Todo' ? categoryTabNames.slice(1) : [activeCategory],
+    [activeCategory, categoryTabNames]
   );
 
   const handleSaveCustomerName = useCallback((nextName: string) => {
@@ -319,8 +415,30 @@ export default function App() {
     [showToast]
   );
 
+  const clearCompletedOrder = useCallback(() => {
+    setCompletedOrder(null);
+    try {
+      sessionStorage.removeItem(COMPLETED_ORDER_SESSION_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleReturnToCatalog = useCallback(() => {
+    clearCompletedOrder();
+    setIsCartOpen(false);
+    setActiveTab('home');
+    setActiveCategory('Todo');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [clearCompletedOrder]);
+
   const handleOrderSubmitted = useCallback(
-    (details: { name: string; phone: string; address: string }) => {
+    (details: {
+      name: string;
+      phone: string;
+      address: string;
+      summary: CompletedOrderSummary;
+    }) => {
       setSavedPhone(details.phone);
       setSavedAddress(details.address);
       try {
@@ -330,9 +448,9 @@ export default function App() {
         // ignore
       }
 
-      const items = Object.entries(cart)
-        .filter(([, qty]) => qty > 0)
-        .map(([id, qty]) => ({ id: Number(id), qty }));
+      const items = availableProducts
+        .filter((p) => (cart[p.id] || 0) > 0)
+        .map((p) => ({ id: p.id, qty: cart[p.id] }));
 
       if (items.length > 0) {
         const nextOrder: SavedOrder = {
@@ -351,14 +469,29 @@ export default function App() {
           return updated;
         });
       }
+
+      // Clear active cart immediately and persist confirmation so returning from WhatsApp
+      // shows "¡Pedido realizado!" instead of the checkout form again.
+      setCart({});
+      try {
+        localStorage.setItem(CART_STORAGE_KEY, '{}');
+        sessionStorage.setItem(
+          COMPLETED_ORDER_SESSION_KEY,
+          JSON.stringify(details.summary)
+        );
+      } catch {
+        // ignore
+      }
+      setCompletedOrder(details.summary);
     },
-    [cart, total]
+    [availableProducts, cart, total]
   );
 
   const handleReorder = useCallback(
     (order: SavedOrder) => {
+      clearCompletedOrder();
       const nextCart: Record<number, number> = {};
-      const validIds = new Set(PRODUCTS.map((p) => p.id));
+      const validIds = new Set(availableProducts.map((p) => p.id));
       for (const item of order.items) {
         if (validIds.has(item.id) && item.qty > 0) {
           nextCart[item.id] = item.qty;
@@ -368,7 +501,7 @@ export default function App() {
       setIsCartOpen(true);
       showToast('Pedido cargado al carrito');
     },
-    [showToast]
+    [availableProducts, clearCompletedOrder, showToast]
   );
 
   const handleChangeQuantity = useCallback((id: number, delta: number) => {
@@ -398,16 +531,16 @@ export default function App() {
     (id: number) => {
       setFavoriteIds((prev) => {
         const exists = prev.includes(id);
-        const product = PRODUCTS.find((p) => p.id === id);
+        const product = availableProducts.find((p) => p.id === id);
         if (exists) {
-          if (product) showToast(`Quitado de favoritos`);
+          if (product) showToast('Quitado de favoritos');
           return prev.filter((item) => item !== id);
         }
-        if (product) showToast(`Guardado en favoritos`);
+        if (product) showToast('Guardado en favoritos');
         return [...prev, id];
       });
     },
-    [showToast]
+    [availableProducts, showToast]
   );
 
   const handleSelectTab = useCallback((tab: AppTab) => {
@@ -460,25 +593,25 @@ export default function App() {
 
   const handleShareApp = useCallback(() => {
     void handleShare({
-      title: 'Morita Pastelería Casera',
-      text: 'Mira el catálogo de Morita Pastelería Casera — postres y saladitos horneados a pedido:',
+      title: settings.businessName,
+      text: `Mira el catálogo de ${settings.businessName} — postres y saladitos horneados a pedido:`,
       url: window.location.origin,
     });
-  }, [handleShare]);
+  }, [handleShare, settings.businessName]);
 
   const handleShareProduct = useCallback(
     (product: Product) => {
       void handleShare({
-        title: `${product.n} · Morita Pastelería`,
-        text: `Mira este antojo en Morita Pastelería: ${product.n} (${formatMoney(product.p)}) — ${product.d}`,
+        title: `${product.n} · ${settings.businessName}`,
+        text: `Mira este antojo en ${settings.businessName}: ${product.n} (${formatMoney(product.p)}) — ${product.d}`,
         url: window.location.origin,
       });
     },
-    [handleShare]
+    [handleShare, settings.businessName]
   );
 
   const handleCopyYape = useCallback(async () => {
-    const digits = YAPE_NUMBER.replace(/ /g, '');
+    const digits = settings.yapeNumber.replace(/ /g, '');
     try {
       await navigator.clipboard.writeText(digits);
     } catch {
@@ -493,22 +626,31 @@ export default function App() {
       }
       textarea.remove();
     }
-    showToast(`Yape ${YAPE_NUMBER} copiado`);
-  }, [showToast]);
+    showToast(`Yape ${settings.yapeNumber} copiado`);
+  }, [settings.yapeNumber, showToast]);
 
-  const handleJumpToCategory = useCallback((category: string) => {
-    setActiveTab('home');
-    if (CATEGORIES.includes(category)) {
-      setActiveCategory(category);
-    }
-    window.setTimeout(() => {
-      catalogAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
-  }, []);
+  const handleJumpToCategory = useCallback(
+    (category: string) => {
+      setActiveTab('home');
+      if (categoryTabNames.includes(category)) {
+        setActiveCategory(category);
+      }
+      window.setTimeout(() => {
+        catalogAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    },
+    [categoryTabNames]
+  );
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-dvh bg-[var(--bg)] text-[var(--ink)] pb-[calc(152px+env(safe-area-inset-bottom,0px))] md:pb-28 transition-colors duration-200">
+      <div
+        className={`min-h-dvh bg-[var(--bg)] text-[var(--ink)] transition-colors duration-200 ${
+          count > 0
+            ? 'pb-[calc(140px+env(safe-area-inset-bottom,0px))] md:pb-24'
+            : 'pb-[calc(76px+env(safe-area-inset-bottom,0px))] md:pb-8'
+        }`}
+      >
         <LoadingScreen
           isVisible={isLoading}
           onComplete={handleLoadingComplete}
@@ -519,8 +661,10 @@ export default function App() {
         <AppTopBar
           theme={theme}
           activeTab={activeTab}
-          favoritesCount={favoriteIds.length}
+          favoritesCount={validFavoriteCount}
           showInstallButton={!isInstalled}
+          businessName={settings.businessName}
+          logoUrl={settings.logoUrl}
           onToggleTheme={toggleTheme}
           onInstallClick={handleInstallClick}
           onSelectTab={handleSelectTab}
@@ -536,6 +680,8 @@ export default function App() {
               transition={{ duration: 0.16 }}
             >
               <HeroCover
+                products={availableProducts}
+                settings={settings}
                 onJumpToCategory={handleJumpToCategory}
                 onSelectProduct={setSelectedProduct}
                 isReady={!isLoading}
@@ -549,7 +695,7 @@ export default function App() {
                 className="scroll-mt-[calc(60px+env(safe-area-inset-top,0px))]"
               >
                 <CategoryTabs
-                  categories={CATEGORIES}
+                  categories={categoryTabNames}
                   activeCategory={activeCategory}
                   onSelectCategory={setActiveCategory}
                 />
@@ -557,7 +703,8 @@ export default function App() {
 
               <main className="mx-auto max-w-5xl px-4 sm:px-6 pt-2">
                 {visibleCategories.map((category) => {
-                  const items = PRODUCTS.filter((p) => p.c === category);
+                  const items = availableProducts.filter((p) => p.c === category);
+                  if (items.length === 0) return null;
                   return (
                     <section key={category} className="mt-6 first:mt-4">
                       <h2 className="mb-3 font-display text-[20px] sm:text-[22px] font-extrabold tracking-tight text-[var(--ink)]">
@@ -581,14 +728,72 @@ export default function App() {
                 })}
               </main>
 
-              <footer className="mx-auto mt-10 max-w-5xl px-4 py-6 text-center text-[13px] text-[var(--mute)]">
-                Pedidos: 975 964 103 · @MoritaPasteleria
+              <footer className="mx-auto mt-8 max-w-5xl border-t border-[var(--line)]/70 px-4 pt-5 pb-3 text-center">
+                {(settings.instagramUrl || settings.tiktokUrl) && (
+                  <>
+                    <p className="text-[12.5px] font-semibold text-[var(--mute)]">
+                      Síguenos en redes
+                    </p>
+                    <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5">
+                      {settings.instagramUrl && (
+                        <a
+                          href={settings.instagramUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Seguir a ${settings.businessName} en Instagram`}
+                          className="inline-flex min-h-[42px] items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--card)] px-4 py-2 text-[13.5px] font-bold text-[var(--ink)] shadow-xs transition hover:border-[var(--brand)] hover:text-[var(--brand)] active:scale-95"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="h-4 w-4 shrink-0 text-[var(--brand)]"
+                            aria-hidden="true"
+                          >
+                            <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                            <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                            <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+                          </svg>
+                          <span>Instagram</span>
+                        </a>
+                      )}
+
+                      {settings.tiktokUrl && (
+                        <a
+                          href={settings.tiktokUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Seguir a ${settings.businessName} en TikTok`}
+                          className="inline-flex min-h-[42px] items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--card)] px-4 py-2 text-[13.5px] font-bold text-[var(--ink)] shadow-xs transition hover:border-[var(--brand)] hover:text-[var(--brand)] active:scale-95"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                            className="h-4 w-4 shrink-0 text-[var(--brand)]"
+                            aria-hidden="true"
+                          >
+                            <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64c.298 0 .595.042.88.125V9.4a6.33 6.33 0 0 0-.88-.06A6.34 6.34 0 0 0 3.14 15.7a6.34 6.34 0 0 0 10.86 4.43 6.3 6.3 0 0 0 1.86-4.46V8.7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1.04-.13Z" />
+                          </svg>
+                          <span>TikTok</span>
+                        </a>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                <p className="mt-3 text-[13px] text-[var(--mute)]">
+                  Pedidos: {settings.yapeNumber} · {settings.socialHandle}
+                </p>
               </footer>
             </motion.div>
           )}
 
           {activeTab === 'favorites' && (
             <FavoritesView
+              products={availableProducts}
               favoriteIds={favoriteIds}
               cart={cart}
               onChangeQuantity={handleChangeQuantity}
@@ -600,6 +805,8 @@ export default function App() {
 
           {activeTab === 'profile' && (
             <ProfileView
+              products={availableProducts}
+              settings={settings}
               customerName={customerName}
               savedPhone={savedPhone}
               savedAddress={savedAddress}
@@ -613,6 +820,7 @@ export default function App() {
               onInstallClick={handleInstallClick}
               onShareApp={handleShareApp}
               onCopyYape={handleCopyYape}
+              onOpenAdmin={() => setIsAdminOpen(true)}
             />
           )}
         </AnimatePresence>
@@ -625,7 +833,7 @@ export default function App() {
 
         <BottomNav
           activeTab={activeTab}
-          favoritesCount={favoriteIds.length}
+          favoritesCount={validFavoriteCount}
           cartCount={count}
           onSelectTab={handleSelectTab}
           onOpenCart={handleOpenCartFromNav}
@@ -644,12 +852,16 @@ export default function App() {
         <CartSheet
           isOpen={isCartOpen}
           cart={cart}
+          products={availableProducts}
+          settings={settings}
           total={total}
           count={count}
           initialName={customerName}
           initialPhone={savedPhone}
           initialAddress={savedAddress}
+          completedOrder={completedOrder}
           onClose={() => setIsCartOpen(false)}
+          onReturnToCatalog={handleReturnToCatalog}
           onChangeQuantity={handleChangeQuantity}
           onSaveCustomerName={handleSaveCustomerName}
           onOrderSubmitted={handleOrderSubmitted}
@@ -662,6 +874,32 @@ export default function App() {
           onSave={handleSaveCustomerName}
           onDismiss={handleDismissWelcomeName}
           onClear={handleClearCustomerName}
+        />
+
+        <AdminPanel
+          isOpen={isAdminOpen}
+          isSupabaseConfigured={liveStore.isSupabaseConfigured}
+          user={liveStore.user}
+          isAdmin={liveStore.isAdmin}
+          hasAnyAdmin={liveStore.hasAnyAdmin}
+          authLoading={liveStore.authLoading}
+          settings={settings}
+          categories={rawCategories}
+          products={allProducts}
+          onClose={() => setIsAdminOpen(false)}
+          onSignIn={liveStore.signIn}
+          onSignUp={liveStore.signUp}
+          onSignOut={liveStore.signOut}
+          onClaimInitialAdmin={liveStore.claimInitialAdmin}
+          onCreateProduct={liveStore.createProduct}
+          onUpdateProduct={liveStore.updateProduct}
+          onDeleteProduct={liveStore.deleteProduct}
+          onCreateCategory={liveStore.createCategory}
+          onUpdateCategory={liveStore.updateCategory}
+          onDeleteCategory={liveStore.deleteCategory}
+          onUpdateStoreSettings={liveStore.updateStoreSettings}
+          onUploadImage={liveStore.uploadImage}
+          onNotify={(msg) => showToast(msg)}
         />
 
         <InstallSheet

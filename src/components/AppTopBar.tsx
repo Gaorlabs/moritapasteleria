@@ -11,6 +11,8 @@ interface AppTopBarProps {
   activeTab: AppTab;
   favoritesCount: number;
   showInstallButton: boolean;
+  businessName?: string;
+  logoUrl?: string;
   onToggleTheme: () => void;
   onInstallClick: () => void;
   onSelectTab: (tab: AppTab) => void;
@@ -21,6 +23,8 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
   activeTab,
   favoritesCount,
   showInstallButton,
+  businessName = 'Morita Pastelería',
+  logoUrl = BRAND_LOGO_IMAGE,
   onToggleTheme,
   onInstallClick,
   onSelectTab,
@@ -43,22 +47,22 @@ export const AppTopBar: React.FC<AppTopBarProps> = ({
           className="flex items-center gap-2.5 min-w-0 text-left transition active:scale-[0.98] cursor-pointer"
         >
           <div className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 overflow-hidden rounded-full border-2 border-[var(--brand)] bg-[#b4532a] shadow-xs">
-            {!logoFailed ? (
+            {!logoFailed && logoUrl ? (
               <img
-                src={BRAND_LOGO_IMAGE}
-                alt="Logo de Morita Pastelería"
+                src={logoUrl}
+                alt={`Logo de ${businessName}`}
                 referrerPolicy="no-referrer"
                 onError={() => setLogoFailed(true)}
                 className="h-full w-full object-cover"
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center font-display text-base font-extrabold text-[#fbf6ef]">
-                M
+                {businessName.charAt(0).toUpperCase() || 'M'}
               </div>
             )}
           </div>
           <span className="font-display text-[17px] sm:text-[19px] font-extrabold tracking-tight text-[var(--ink)] whitespace-nowrap truncate">
-            Morita Pastelería
+            {businessName}
           </span>
         </button>
 

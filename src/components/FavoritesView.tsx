@@ -6,6 +6,7 @@ import { ProductCard } from './ProductCard';
 import { triggerHaptic } from '../utils/haptics';
 
 interface FavoritesViewProps {
+  products?: Product[];
   favoriteIds: number[];
   cart: Record<number, number>;
   onChangeQuantity: (id: number, delta: number) => void;
@@ -15,6 +16,7 @@ interface FavoritesViewProps {
 }
 
 export const FavoritesView: React.FC<FavoritesViewProps> = ({
+  products = PRODUCTS,
   favoriteIds,
   cart,
   onChangeQuantity,
@@ -22,7 +24,7 @@ export const FavoritesView: React.FC<FavoritesViewProps> = ({
   onSelectProduct,
   onExploreMenu,
 }) => {
-  const favoriteProducts = PRODUCTS.filter((p) => favoriteIds.includes(p.id));
+  const favoriteProducts = products.filter((p) => favoriteIds.includes(p.id));
 
   return (
     <motion.section

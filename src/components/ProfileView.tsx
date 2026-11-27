@@ -10,10 +10,17 @@ import {
   Pencil,
   RotateCcw,
   Share2,
+  ShieldCheck,
   Smartphone,
   Sun,
 } from 'lucide-react';
-import { formatMoney, PRODUCTS, WHATSAPP_NUMBER, YAPE_NUMBER } from '../data/menu';
+import {
+  DEFAULT_STORE_SETTINGS,
+  formatMoney,
+  PRODUCTS,
+  type Product,
+  type StoreSettings,
+} from '../data/menu';
 import type { Theme } from '../hooks/useTheme';
 import { triggerHaptic } from '../utils/haptics';
 
@@ -25,6 +32,8 @@ export interface SavedOrder {
 }
 
 interface ProfileViewProps {
+  products?: Product[];
+  settings?: StoreSettings;
   customerName: string;
   savedPhone: string;
   savedAddress: string;
@@ -38,9 +47,12 @@ interface ProfileViewProps {
   onInstallClick: () => void;
   onShareApp: () => void;
   onCopyYape: () => void;
+  onOpenAdmin: () => void;
 }
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
+  products = PRODUCTS,
+  settings = DEFAULT_STORE_SETTINGS,
   customerName,
   savedPhone,
   savedAddress,
@@ -54,6 +66,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onInstallClick,
   onShareApp,
   onCopyYape,
+  onOpenAdmin,
 }) => {
   const [phone, setPhone] = useState(savedPhone);
   const [address, setAddress] = useState(savedAddress);
@@ -204,7 +217,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {recentOrders.map((order) => {
               const summary = order.items
                 .map((entry) => {
-                  const p = PRODUCTS.find((item) => item.id === entry.id);
+                  const p = products.find((item) => item.id === entry.id);
                   return p ? `${entry.qty}x ${p.n}` : null;
                 })
                 .filter(Boolean)
@@ -362,10 +375,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             </span>
             <span>
               <span className="block text-[14.5px] font-bold text-[var(--ink)]">
-                Copiar Yape · {YAPE_NUMBER}
+                Copiar Yape · {settings.yapeNumber}
               </span>
               <span className="block text-[12px] text-[var(--mute)]">
-                A nombre de Morita Pastelería
+                A nombre de {settings.yapeHolder}
               </span>
             </span>
           </span>
@@ -374,10 +387,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
         {/* Direct WhatsApp */}
         <a
-          href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+          href={`https://wa.me/${settings.whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent(
             customerName
-              ? `Hola Morita, soy ${customerName}. Quiero hacer una consulta sobre el menú.`
-              : 'Hola Morita, quiero hacer una consulta sobre el menú.'
+              ? `Hola ${settings.businessName}, soy ${customerName}. Quiero hacer una consulta sobre el menú.`
+              : `Hola ${settings.businessName}, quiero hacer una consulta sobre el menú.`
           )}`}
           target="_blank"
           rel="noopener noreferrer"
@@ -392,12 +405,37 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 Escríbenos por WhatsApp
               </span>
               <span className="block text-[12px] text-[var(--mute)]">
-                Coordinamos tu pedido o consulta · {YAPE_NUMBER}
+                Coordinamos tu pedido o consulta · {settings.yapeNumber}
               </span>
             </span>
           </span>
           <ChevronRight className="h-4 w-4 text-[var(--mute)]" aria-hidden="true" />
         </a>
+
+        {/* Admin Panel Entry */}
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(10);
+            onOpenAdmin();
+          }}
+          className="flex min-h-[56px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[var(--chip)]/45 active:bg-[var(--chip)]/70 cursor-pointer"
+        >
+          <span className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--chip)] text-[var(--brand)]">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span>
+              <span className="block text-[14.5px] font-bold text-[var(--ink)]">
+                Administrar tienda
+              </span>
+              <span className="block text-[12px] text-[var(--mute)]">
+                Panel en tiempo real · productos, fotos y Yape
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="h-4 w-4 text-[var(--mute)]" aria-hidden="true" />
+        </button>
       </div>
     </motion.section>
   );
